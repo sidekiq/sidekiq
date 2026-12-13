@@ -362,8 +362,6 @@ module Sidekiq
     # @return [Sidekiq::JobRecord]
     # @return [nil] if not found
     def find_job(jid)
-      return detect { |j| j.jid == jid } unless jid.is_a?(String)
-
       Sidekiq.redis do |conn|
         0.step(by: 50) do |offset|
           entries = conn.lrange(@rname, offset, offset + 49)
@@ -821,10 +819,9 @@ module Sidekiq
         conn.zrange(name, begin_score, end_score, "BYSCORE", "withscores")
       }
 
-      check_str = jid.is_a?(String)
       elements.each_with_object([]) do |element, result|
         data, job_score = element
-        next if check_str && !data.include?(jid)
+        next if jid && !data.include?(jid)
         entry = SortedEntry.new(self, job_score, data)
         result << entry if jid.nil? || entry.jid == jid
       end
@@ -1308,9 +1305,8 @@ module Sidekiq
     # @param jid [String] the job identifier
     # @return [Sidekiq::Work] the work or nil
     def find_work(jid)
-      jid_str = jid.is_a?(String)
       each_work_json do |key, tid, json|
-        next if jid_str && !json.include?(jid)
+        next unless json.include?(jid)
         work = Sidekiq::Work.new(key, tid, Sidekiq.load_json(json))
         return work if work.job.jid == jid
       end
