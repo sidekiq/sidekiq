@@ -363,14 +363,17 @@ module Sidekiq
     # @return [nil] if not found
     def find_job(jid)
       Sidekiq.redis do |conn|
-        0.step(by: 50) do |offset|
-          entries = conn.lrange(@rname, offset, offset + 49)
+        pagesize = 50
+        idx = 0
+        loop do
+          entries = conn.lrange(@rname, idx, idx + pagesize - 1)
           entries.each do |entry|
             next unless entry.include?(jid)
             job = JobRecord.new(entry, @name)
             return job if job.jid == jid
           end
-          break if entries.size < 50
+          break if entries.size < pagesize
+          idx += pagesize
         end
       end
       nil
@@ -1319,12 +1322,13 @@ module Sidekiq
     def each_work_json
       procs, all_works = Sidekiq.redis do |conn|
         keys = conn.sscan("processes").to_a.sort
-        next [[], []] if keys.empty?
+        break if keys.empty?
         works = conn.pipelined do |pipeline|
           keys.each { |key| pipeline.hgetall("#{key}:work") }
         end
         [keys, works]
       end
+      return if procs.nil?
 
       procs.each_with_index do |key, idx|
         all_works[idx].each_pair do |tid, json|
