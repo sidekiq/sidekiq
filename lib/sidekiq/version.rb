@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Sidekiq
-  VERSION = "8.1.8"
+  VERSION = "8.1.9"
   MAJOR = 8
 
   def self.gem_version
