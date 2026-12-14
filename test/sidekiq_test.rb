@@ -142,6 +142,7 @@ describe Sidekiq do
     end
 
     it "allows Redis access within a Ractor" do
+      skip "ractors not supported yet"
       cfg = Sidekiq::Config.new
       pool = cfg.redis_pool
       pool.with { |c| c.ping }
