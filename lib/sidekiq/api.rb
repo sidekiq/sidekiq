@@ -362,6 +362,8 @@ module Sidekiq
     # @return [Sidekiq::JobRecord]
     # @return [nil] if not found
     def find_job(jid)
+      return unless jid
+
       Sidekiq.redis do |conn|
         pagesize = 50
         idx = 0
