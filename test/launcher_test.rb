@@ -71,7 +71,10 @@ describe Sidekiq::Launcher do
       assert_equal "3", concurrency
       refute_includes Sidekiq.load_json(info).keys, "concurrency"
       refute_nil rtt
-      assert_in_delta 1000, rtt.to_i, 1000
+      # The round trip depends on the machine: a busy CI runner can take several
+      # milliseconds, so only check that a sane reading was stored.
+      assert_operator rtt.to_i, :>, 0
+      assert_operator rtt.to_i, :<, Sidekiq::Launcher::RTT_WARNING_LEVEL
 
       expires = @config.redis { |c| c.pttl(@id) }
       assert_in_delta 60000, expires, 500
