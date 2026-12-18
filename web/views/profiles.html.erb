@@ -22,9 +22,9 @@
       <% @profiles.each do |record| %>
         <tr>
           <td><%= relative_time(record.started_at) %></td>
-          <td><%= record.type %> </td>
-          <td><%= record.jid %> </td>
-          <td><%= record.token %> </td>
+          <td><%= h record.type %> </td>
+          <td><%= h record.jid %> </td>
+          <td><%= h record.token %> </td>
           <td><%= format_memory(record.size / 1024) %> </td>
           <td><%= number_with_delimiter(record.elapsed, precision: 2) %> </td>
           <td>
