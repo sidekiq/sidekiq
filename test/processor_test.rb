@@ -378,4 +378,25 @@ describe Sidekiq::Processor do
       assert_equal 1, @config.redis { |c| c.llen("queue:default") }
     end
   end
+
+  describe "#run" do
+    it "keeps the capsule redis pool visible inside fibers on the processor thread" do
+      capsule = @config.capsule("custom") { |c| c.concurrency = 2 }
+      expected_pool = capsule.redis_pool
+      results = nil
+
+      done = Queue.new
+      processor = ::Sidekiq::Processor.new(capsule) { |*| done.push(true) }
+      processor.define_singleton_method(:process_one) do
+        results = Fiber.new { [Sidekiq.redis_pool, capsule.config.redis_pool] }.resume
+        @done = true
+      end
+
+      processor.start
+      done.pop
+      processor.kill(true)
+
+      assert_equal [expected_pool, expected_pool], results
+    end
+  end
 end
