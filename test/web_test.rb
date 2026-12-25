@@ -666,6 +666,31 @@ describe Sidekiq::Web do
     refute_includes last_response.body, "<a>hello</a>"
   end
 
+  it "escapes error backtraces on retry and dead detail pages" do
+    backtrace = [
+      "app/jobs/hard_job.rb:12:in '<main>'",
+      "<internal:kernel>:187:in 'loop'",
+      "<a>hello</a>"
+    ]
+    expected = "app/jobs/hard_job.rb:12:in &#39;&lt;main&gt;&#39;<br/>&lt;internal:kernel&gt;:187:in &#39;loop&#39;<br/>&lt;a&gt;hello&lt;/a&gt;"
+
+    retry_params = add_retry(error_backtrace: backtrace)
+    get "/retries/#{job_params(*retry_params)}"
+    assert_equal 200, last_response.status
+    assert_includes last_response.body, expected
+    refute_includes last_response.body, "'<main>'"
+    refute_includes last_response.body, "<internal:kernel>"
+    refute_includes last_response.body, "<a>hello</a>"
+
+    dead_params = add_dead(error_backtrace: backtrace)
+    get "/morgue/#{job_params(*dead_params)}"
+    assert_equal 200, last_response.status
+    assert_includes last_response.body, expected
+    refute_includes last_response.body, "'<main>'"
+    refute_includes last_response.body, "<internal:kernel>"
+    refute_includes last_response.body, "<a>hello</a>"
+  end
+
   it "can show user defined tab" do
     Sidekiq::Web.tabs["Custom Tab"] = "/custom"
 
@@ -912,7 +937,11 @@ describe Sidekiq::Web do
     [msg, score]
   end
 
-  def add_retry(jid = SecureRandom.hex(12))
+  def compress_backtrace(lines)
+    [Zlib::Deflate.deflate(Sidekiq.dump_json(lines))].pack("m0")
+  end
+
+  def add_retry(jid = SecureRandom.hex(12), error_backtrace: nil)
     msg = {"class" => "HardJob",
            "args" => ["bob", 1, Time.now.to_f],
            "queue" => "default",
@@ -921,6 +950,7 @@ describe Sidekiq::Web do
            "retry_count" => 0,
            "failed_at" => Time.now.to_f,
            "jid" => jid}
+    msg["error_backtrace"] = compress_backtrace(error_backtrace) if error_backtrace
     score = Time.now.to_f
     @config.redis do |conn|
       conn.zadd("retry", score, Sidekiq.dump_json(msg))
@@ -929,7 +959,7 @@ describe Sidekiq::Web do
     [msg, score]
   end
 
-  def add_dead(jid = SecureRandom.hex(12))
+  def add_dead(jid = SecureRandom.hex(12), error_backtrace: nil)
     msg = {"class" => "HardJob",
            "args" => ["bob", 1, Time.now.to_f],
            "queue" => "foo",
@@ -938,6 +968,7 @@ describe Sidekiq::Web do
            "retry_count" => 0,
            "failed_at" => Time.now.to_f,
            "jid" => jid}
+    msg["error_backtrace"] = compress_backtrace(error_backtrace) if error_backtrace
     score = Time.now.to_f
     @config.redis do |conn|
       conn.zadd("dead", score, Sidekiq.dump_json(msg))
