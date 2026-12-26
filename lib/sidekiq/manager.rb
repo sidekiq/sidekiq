@@ -41,11 +41,14 @@ module Sidekiq
     end
 
     def quiet
-      return if @done
-      @done = true
+      @plock.synchronize do
+        return if @done
+        @done = true
+
+        @workers.each(&:terminate)
+      end
 
       logger.info { "Terminating quiet threads for #{capsule.name} capsule" }
-      @workers.each(&:terminate)
     end
 
     def stop(deadline)
