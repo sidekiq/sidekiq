@@ -42,11 +42,10 @@ module Sidekiq
 
       # this allows us to use methods like `conn.hmset(...)` instead of having to use
       # redis-client's native `conn.call("hmset", ...)`
-      def method_missing(*args, &block)
-        warn("[sidekiq#5788] Redis has deprecated the `#{args.first}` command, called at #{caller(1..1)}") if DEPRECATED_COMMANDS.include?(args.first)
-        @client.call(*args, &block)
+      def method_missing(name, ...)
+        warn("[sidekiq#5788] Redis has deprecated the `#{name}` command, called at #{caller(1..1)}") if DEPRECATED_COMMANDS.include?(name)
+        @client.call(name, ...)
       end
-      ruby2_keywords :method_missing if respond_to?(:ruby2_keywords, true)
 
       def respond_to_missing?(name, include_private = false)
         super # Appease the linter. We can't tell what is a valid command.
