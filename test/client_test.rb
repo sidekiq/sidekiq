@@ -408,6 +408,17 @@ describe Sidekiq::Client do
       assert_equal 2, jids.size
     end
 
+    it "treats small 'at' values as seconds from now" do
+      now = Time.now.to_f
+      jids = Sidekiq::Client.push_bulk("class" => QueuedJob, "args" => [[1], [2]], "at" => 60)
+      jids += Sidekiq::Client.push_bulk("class" => QueuedJob, "args" => [[3], [4]], "at" => [30, 90])
+
+      scores = jids.map { |jid| Sidekiq::ScheduledSet.new.find_job(jid).score - now }
+      [60, 60, 30, 90].zip(scores).each do |expected, actual|
+        assert_in_delta expected, actual, 5
+      end
+    end
+
     it "returns the jids for the jobs" do
       Sidekiq::Client.push_bulk("class" => "QueuedJob", "args" => (1..2).to_a.map { |x| Array(x) }).each do |jid|
         assert_match(/[0-9a-f]{12}/, jid)

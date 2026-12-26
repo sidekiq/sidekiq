@@ -149,7 +149,12 @@ module Sidekiq
       raise ArgumentError, "Jobs 'spread_interval' must be a positive Numeric" if spread_interval && (!spread_interval.is_a?(Numeric) || spread_interval <= 0)
       raise ArgumentError, "Only one of 'at' or 'spread_interval' can be provided" if at && spread_interval
 
-      if !at && spread_interval
+      if at
+        # Like perform_in, treat small values as seconds from now
+        now = Time.now.to_f
+        to_ts = ->(int) { (int < 1_000_000_000) ? now + int.to_f : int }
+        at = at.is_a?(Array) ? at.map(&to_ts) : to_ts.call(at)
+      elsif spread_interval
         # Do not use spread interval smaller than pooling interval.
         spread_interval = [spread_interval, 5].max
         now = Time.now.to_f
