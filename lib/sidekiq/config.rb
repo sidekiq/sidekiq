@@ -61,7 +61,12 @@ module Sidekiq
     }
 
     def initialize(options = {})
-      @options = DEFAULTS.merge(options)
+      # Dup mutable defaults (arrays, hashes, sets) so each Config gets its
+      # own copy; otherwise e.g. pushing an error handler or a lifecycle
+      # callback onto one Config would leak into every other Config,
+      # including ones created later, via the shared DEFAULTS objects.
+      defaults = DEFAULTS.transform_values { |value| dup_default(value) }
+      @options = defaults.merge(options)
       @options[:error_handlers] << ERROR_HANDLER if @options[:error_handlers].empty?
       @directory = {}
       @redis_config = {}
@@ -335,6 +340,19 @@ module Sidekiq
         l.error "!!! ERROR HANDLER THREW AN ERROR !!!"
         l.error e
         l.error e.backtrace.join("\n") unless e.backtrace.nil?
+      end
+    end
+
+    private
+
+    def dup_default(value)
+      case value
+      when Hash
+        value.transform_values { |v| dup_default(v) }
+      when Array, Set
+        value.dup
+      else
+        value
       end
     end
   end

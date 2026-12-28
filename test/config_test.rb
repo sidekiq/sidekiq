@@ -32,6 +32,26 @@ describe Sidekiq::Config do
     assert_includes error.message, "config_test.rb"
   end
 
+  it "does not share mutable defaults between instances" do
+    other = Sidekiq::Config.new
+    handler = ->(*) {}
+    @config[:error_handlers] << handler
+    @config[:death_handlers] << handler
+    @config[:labels] << "mine"
+    @config[:logged_job_attributes] << "mine"
+    @config.on(:startup) {}
+
+    refute_includes other[:error_handlers], handler
+    refute_includes other[:death_handlers], handler
+    refute_includes other[:labels], "mine"
+    refute_includes other[:logged_job_attributes], "mine"
+    assert_empty other[:lifecycle_events][:startup]
+
+    fresh = Sidekiq::Config.new
+    refute_includes fresh[:error_handlers], handler
+    assert_empty fresh[:lifecycle_events][:startup]
+  end
+
   it "keeps #inspect output manageable" do
     assert_operator @config.inspect.size, :<=, 500
     refute_match(/death_handlers/, @config.inspect)
