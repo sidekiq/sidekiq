@@ -6,6 +6,7 @@ HEAD
 ----------
 
 - Reduce allocations in execution fastpath and several APIs, thanks @ken3ypa
+- Treat small `at` values passed to `push_bulk` and `perform_bulk` as seconds from now, like `perform_in`. Previously `perform_bulk(args, at: 60)` scheduled the jobs in 1970 so they ran immediately.
 
 8.1.8
 ----------

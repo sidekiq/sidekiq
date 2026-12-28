@@ -408,6 +408,36 @@ describe Sidekiq::Client do
       assert_equal 2, jids.size
     end
 
+    it "treats small 'at' values as seconds from now" do
+      now = Time.now.to_f
+      jids = Sidekiq::Client.push_bulk("class" => QueuedJob, "args" => [[1], [2]], "at" => 60)
+      jids += Sidekiq::Client.push_bulk("class" => QueuedJob, "args" => [[3], [4]], "at" => [30, 90])
+
+      scores = jids.map { |jid| Sidekiq::ScheduledSet.new.find_job(jid).score - now }
+      [60, 60, 30, 90].zip(scores).each do |expected, actual|
+        assert_in_delta expected, actual, 5
+      end
+    end
+
+    it "does not change absolute 'at' timestamps" do
+      soon = Time.now.to_f.round(3) + 60
+      jids = Sidekiq::Client.push_bulk("class" => QueuedJob, "args" => [[1]], "at" => soon)
+      jids += Sidekiq::Client.push_bulk("class" => QueuedJob, "args" => [[2]], "at" => 1_000_000_000)
+
+      assert_equal [soon, 1_000_000_000], jids.map { |jid| Sidekiq::ScheduledSet.new.find_job(jid).score }
+    end
+
+    it "accepts relative, absolute and ActiveSupport::Duration values in the same 'at' Array" do
+      require "active_support/core_ext/integer/time"
+      now = Time.now.to_f
+      jids = Sidekiq::Client.push_bulk("class" => QueuedJob, "args" => [[1], [2], [3]], "at" => [30, now + 60, 2.minutes])
+
+      scores = jids.map { |jid| Sidekiq::ScheduledSet.new.find_job(jid).score - now }
+      [30, 60, 120].zip(scores).each do |expected, actual|
+        assert_in_delta expected, actual, 5
+      end
+    end
+
     it "returns the jids for the jobs" do
       Sidekiq::Client.push_bulk("class" => "QueuedJob", "args" => (1..2).to_a.map { |x| Array(x) }).each do |jid|
         assert_match(/[0-9a-f]{12}/, jid)
@@ -559,6 +589,17 @@ describe Sidekiq::Client do
     end
 
     describe ".perform_bulk" do
+      it "schedules jobs relative to now" do
+        now = Time.now.to_f
+        jids = MyJob.perform_bulk([[1], [2]], at: 60)
+        jids += MyJob.set(wait: 60).perform_bulk([[3], [4]])
+
+        assert_equal 4, jids.size
+        jids.each do |jid|
+          assert_in_delta now + 60, Sidekiq::ScheduledSet.new.find_job(jid).score, 5
+        end
+      end
+
       it "pushes a large set of jobs" do
         jids = MyJob.perform_bulk((1..1_001).to_a.map { |x| Array(x) })
         assert_equal 1_001, jids.size
