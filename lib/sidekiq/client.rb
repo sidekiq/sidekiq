@@ -150,10 +150,8 @@ module Sidekiq
       raise ArgumentError, "Only one of 'at' or 'spread_interval' can be provided" if at && spread_interval
 
       if at
-        # Like perform_in, treat small values as seconds from now
         now = Time.now.to_f
-        to_ts = ->(int) { (int < 1_000_000_000) ? now + int.to_f : int }
-        at = at.is_a?(Array) ? at.map(&to_ts) : to_ts.call(at)
+        at = at.is_a?(Array) ? at.map { |ts| absolute_timestamp(ts, now) } : absolute_timestamp(at, now)
       elsif spread_interval
         # Do not use spread interval smaller than pooling interval.
         spread_interval = [spread_interval, 5].max
@@ -261,6 +259,11 @@ module Sidekiq
     end
 
     private
+
+    # Like perform_in, treat small values as seconds from now
+    def absolute_timestamp(value, now)
+      (value < 1_000_000_000) ? now + value.to_f : value
+    end
 
     def raw_push(payloads)
       @redis_pool.with do |conn|
