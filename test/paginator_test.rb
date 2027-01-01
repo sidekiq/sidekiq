@@ -115,5 +115,16 @@ describe Sidekiq::Paginator do
       Sidekiq.redis { |c| c.call("ZADD", key, 1, "a") }
       assert_equal 1, @pager.page(key, 0, 25)[0]
     end
+
+    it "returns an empty page for a negative page size" do
+      key = rkey("zset")
+      Sidekiq.redis { |c| c.call("ZADD", key, 1, "a", 2, "b", 3, "c") }
+      assert_equal [1, 3, []], @pager.page(key, 1, -2)
+
+      key = rkey("list")
+      Sidekiq.redis { |c| c.call("RPUSH", key, "x", "y", "z") }
+      assert_equal [1, 3, []], @pager.page(key, 1, -1)
+      assert_equal [1, 3, []], @pager.page(key, 1, 0)
+    end
   end
 end
