@@ -10,11 +10,18 @@ module Sidekiq
 
     def page(key, pageidx = 1, page_size = 25, opts = nil)
       current_page = (pageidx.to_i < 1) ? 1 : pageidx.to_i
+      # A negative page_size makes the Redis range end negative, which Redis
+      # interprets as an offset from the end, returning almost the whole set
+      # instead of an empty page (same guard as page_items below).
+      page_size = 0 if page_size < 0
       pageidx = current_page - 1
       total_size = 0
       items = []
       starting = pageidx * page_size
       ending = starting + page_size - 1
+      # A zero page size would compute ending as -1, which Redis reads as
+      # "to the end"; use an empty range instead.
+      starting, ending = 1, 0 if page_size == 0
 
       Sidekiq.redis do |conn|
         # horrible, think you can make this cleaner?
